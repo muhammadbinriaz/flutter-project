@@ -3,14 +3,16 @@ import 'dart:typed_data';
 
 import 'package:file_saver/file_saver.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../repository/mock_data.dart';
 import '../models/models.dart';
+import '../repository/lead_repository.dart';
 import '../theme/theme.dart';
 
 class Dashboard extends StatefulWidget {
-  const Dashboard({super.key, required this.onLogout});
+  const Dashboard({super.key, required this.email, required this.onLogout});
 
+  final String email;
   final VoidCallback onLogout;
 
   @override
@@ -19,9 +21,21 @@ class Dashboard extends StatefulWidget {
 
 class _DashboardState extends State<Dashboard> {
   final _search = TextEditingController();
-  final _leads = List<Lead>.from(demoLeads);
+  late final LeadRepository _repository;
+  List<Lead> _leads = [];
+  Campaign? _campaign;
+  bool _isLoading = true;
+  bool _isAnalyzing = false;
+  String? _loadError;
   int _tab = 0;
   LeadStatus? _filter;
+
+  @override
+  void initState() {
+    super.initState();
+    _repository = LeadRepository(Supabase.instance.client);
+    _loadData();
+  }
 
   List<Lead> get _visibleLeads {
     final query = _search.text.toLowerCase().trim();
@@ -41,8 +55,52 @@ class _DashboardState extends State<Dashboard> {
       _leads.where((lead) => lead.status == LeadStatus.newLead).length;
   int get _contacted =>
       _leads.where((lead) => lead.status == LeadStatus.contacted).length;
-  int get _averageScore =>
-      (_leads.fold(0, (sum, lead) => sum + lead.score) / _leads.length).round();
+  int get _averageScore {
+    final scores = _leads.map((lead) => lead.score).whereType<int>().toList();
+    if (scores.isEmpty) return 0;
+    return (scores.reduce((total, score) => total + score) / scores.length)
+        .round();
+  }
+
+  bool get _hasScores => _leads.any((lead) => lead.score != null);
+
+  Future<void> _loadData() async {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+    try {
+      final campaign = await _repository.loadOrCreateCampaign();
+      final leads = await _repository.loadLeads(campaign.id);
+      if (!mounted) return;
+      setState(() {
+        _campaign = campaign;
+        _leads = leads;
+        _isLoading = false;
+      });
+    } on PostgrestException catch (error) {
+      if (mounted) {
+        setState(() {
+          _loadError = error.message;
+          _isLoading = false;
+        });
+      }
+    } on AuthException catch (error) {
+      if (mounted) {
+        setState(() {
+          _loadError = error.message;
+          _isLoading = false;
+        });
+      }
+    } on FormatException catch (error) {
+      if (mounted) {
+        setState(() {
+          _loadError = error.message;
+          _isLoading = false;
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -113,11 +171,39 @@ class _DashboardState extends State<Dashboard> {
   }
 
   Widget _home() {
+    final now = DateTime.now();
+    const weekdays = [
+      'MONDAY',
+      'TUESDAY',
+      'WEDNESDAY',
+      'THURSDAY',
+      'FRIDAY',
+      'SATURDAY',
+      'SUNDAY',
+    ];
+    const months = [
+      'JANUARY',
+      'FEBRUARY',
+      'MARCH',
+      'APRIL',
+      'MAY',
+      'JUNE',
+      'JULY',
+      'AUGUST',
+      'SEPTEMBER',
+      'OCTOBER',
+      'NOVEMBER',
+      'DECEMBER',
+    ];
+    final firstName = widget.email.split('@').first;
+    final greeting = firstName.isEmpty
+        ? 'there'
+        : '${firstName[0].toUpperCase()}${firstName.substring(1)}';
     return ListView(
       padding: const EdgeInsets.fromLTRB(25, 28, 25, 30),
       children: [
-        const Text(
-          'WEDNESDAY, 22 OCTOBER',
+        Text(
+          '${weekdays[now.weekday - 1]}, ${now.day} ${months[now.month - 1]}',
           style: TextStyle(
             color: AppColors.muted,
             fontSize: 11,
@@ -126,12 +212,17 @@ class _DashboardState extends State<Dashboard> {
         ),
         const SizedBox(height: 18),
         Text(
-          'Good morning, Alex',
+          'Welcome, $greeting',
           style: Theme.of(context).textTheme.headlineMedium,
         ),
         const SizedBox(height: 8),
         const Text("Here's what's happening with your leads."),
         const SizedBox(height: 26),
+        if (_campaign != null &&
+            (_campaign!.productDescription.isEmpty ||
+                _campaign!.idealCustomerProfile.isEmpty))
+          _campaignSetupCard(),
+        if (_loadError != null) _errorCard(_loadError!),
         _pipelineCard(),
         const SizedBox(height: 18),
         Row(
@@ -148,8 +239,8 @@ class _DashboardState extends State<Dashboard> {
             Expanded(
               child: _metric(
                 'Average score',
-                '$_averageScore/100',
-                'Lead quality score',
+                _hasScores ? '$_averageScore/100' : '—',
+                _hasScores ? 'AI fit score' : 'Analyze leads to score',
                 Icons.bar_chart_rounded,
               ),
             ),
@@ -162,7 +253,12 @@ class _DashboardState extends State<Dashboard> {
           () => setState(() => _tab = 1),
         ),
         const SizedBox(height: 12),
-        ..._leads.take(3).map(_leadCard),
+        if (_isLoading)
+          const Center(child: CircularProgressIndicator())
+        else if (_leads.isEmpty)
+          const Text('Add a sourced company to start your pipeline.')
+        else
+          ..._leads.take(3).map(_leadCard),
         const SizedBox(height: 12),
         _demoAction(),
       ],
@@ -200,10 +296,29 @@ class _DashboardState extends State<Dashboard> {
             _filterChip('New', LeadStatus.newLead),
             _filterChip('Contacted', LeadStatus.contacted),
             _filterChip('Qualified', LeadStatus.qualified),
+            _filterChip('Not a fit', LeadStatus.notFit),
           ],
         ),
         const SizedBox(height: 16),
-        // ..._visibleLeads.map(_leadCard),
+        if (_isLoading)
+          const Center(child: CircularProgressIndicator())
+        else if (_loadError != null)
+          _errorCard(_loadError!)
+        else if (_visibleLeads.isEmpty)
+          Text(
+            _leads.isEmpty
+                ? 'No leads yet. Add a company and its source to get started.'
+                : 'No leads match your search and status filter.',
+            style: const TextStyle(color: AppColors.muted),
+          )
+        else
+          ..._visibleLeads.map(_leadCard),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: _openAddLead,
+          icon: const Icon(Icons.add),
+          label: const Text('Add sourced lead'),
+        ),
       ],
     );
   }
@@ -220,12 +335,13 @@ class _DashboardState extends State<Dashboard> {
           'New leads: $_newCount',
           'Contacted leads: $_contacted',
           'Qualified leads: $_qualified',
+          'Not a fit: ${_leads.where((lead) => lead.status == LeadStatus.notFit).length}',
         ]),
         const SizedBox(height: 16),
         _infoCard('Pipeline snapshot', [
           'Total leads: ${_leads.length}',
-          'Average lead score: $_averageScore/100',
-          'Qualified share: ${(_qualified * 100 / _leads.length).round()}%',
+          'Average lead score: ${_hasScores ? '$_averageScore/100' : 'Not analyzed'}',
+          'Qualified share: ${_leads.isEmpty ? 0 : (_qualified * 100 / _leads.length).round()}%',
         ]),
       ],
     );
@@ -239,8 +355,20 @@ class _DashboardState extends State<Dashboard> {
         const SizedBox(height: 8),
         const Text('Workspace preferences and lead tools.'),
         const SizedBox(height: 22),
-        _infoCard('Alex Khan', ['Lead researcher', 'Demo workspace']),
+        _infoCard('Signed in', [widget.email]),
         const SizedBox(height: 16),
+        _actionRow(
+          Icons.tune_rounded,
+          'Campaign settings',
+          'Set your offer and ideal customer profile',
+          _openCampaignSettings,
+        ),
+        _actionRow(
+          Icons.person_add_alt_1_outlined,
+          'Add a sourced lead',
+          'Save verified business details and their source',
+          _openAddLead,
+        ),
         OutlinedButton.icon(
           onPressed: widget.onLogout,
           icon: const Icon(Icons.logout),
@@ -248,15 +376,9 @@ class _DashboardState extends State<Dashboard> {
         ),
         const SizedBox(height: 16),
         _actionRow(
-          Icons.bolt_outlined,
-          'Lead enrichment',
-          'Add mock leads to the sheet',
-          _openAddLead,
-        ),
-        _actionRow(
           Icons.file_download_outlined,
           'Export lead sheet',
-          'Download the current mock data as CSV',
+          'Download your campaign data as CSV',
           _export,
         ),
       ],
@@ -279,7 +401,7 @@ class _DashboardState extends State<Dashboard> {
           ),
           const SizedBox(height: 8),
           Text(
-            '$_averageScore/100',
+            _hasScores ? '$_averageScore/100' : '—',
             style: const TextStyle(
               color: Colors.white,
               fontSize: 42,
@@ -289,26 +411,43 @@ class _DashboardState extends State<Dashboard> {
           const SizedBox(height: 24),
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
-            child: Row(
-              children: [
-                Expanded(
-                  flex: _newCount,
-                  child: Container(height: 11, color: AppColors.sky),
-                ),
-                Expanded(
-                  flex: _contacted,
-                  child: Container(height: 11, color: AppColors.amber),
-                ),
-                Expanded(
-                  flex: _qualified,
-                  child: Container(height: 11, color: AppColors.purple),
-                ),
-              ],
-            ),
+            child: _leads.isEmpty
+                ? Container(height: 11, color: Colors.white24)
+                : Row(
+                    children: [
+                      if (_newCount > 0)
+                        Expanded(
+                          flex: _newCount,
+                          child: Container(height: 11, color: AppColors.sky),
+                        ),
+                      if (_contacted > 0)
+                        Expanded(
+                          flex: _contacted,
+                          child: Container(height: 11, color: AppColors.amber),
+                        ),
+                      if (_qualified > 0)
+                        Expanded(
+                          flex: _qualified,
+                          child: Container(height: 11, color: AppColors.purple),
+                        ),
+                      if (_leads.any(
+                        (lead) => lead.status == LeadStatus.notFit,
+                      ))
+                        Expanded(
+                          flex: _leads
+                              .where((lead) => lead.status == LeadStatus.notFit)
+                              .length,
+                          child: Container(
+                            height: 11,
+                            color: const Color(0xFFFCA5A5),
+                          ),
+                        ),
+                    ],
+                  ),
           ),
           const SizedBox(height: 12),
           Text(
-            'New $_newCount  ·  Contacted $_contacted  ·  Qualified $_qualified',
+            'New $_newCount  ·  Contacted $_contacted  ·  Qualified $_qualified  ·  Not a fit ${_leads.where((lead) => lead.status == LeadStatus.notFit).length}',
             style: const TextStyle(color: Colors.white70, fontSize: 12),
           ),
         ],
@@ -358,7 +497,7 @@ class _DashboardState extends State<Dashboard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    lead.name,
+                    lead.name.isEmpty ? lead.company : lead.name,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   Text(
@@ -374,7 +513,7 @@ class _DashboardState extends State<Dashboard> {
               ),
             ),
             Text(
-              '${lead.score}',
+              lead.score == null ? '—' : '${lead.score}',
               style: const TextStyle(
                 fontWeight: FontWeight.w700,
                 color: AppColors.primary,
@@ -391,6 +530,8 @@ class _DashboardState extends State<Dashboard> {
         ? AppColors.softBlue
         : status == LeadStatus.contacted
         ? const Color(0xFFFFF0E0)
+        : status == LeadStatus.notFit
+        ? const Color(0xFFFFE4E6)
         : const Color(0xFFEAF6FF);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
@@ -427,7 +568,7 @@ class _DashboardState extends State<Dashboard> {
     return FilledButton.icon(
       onPressed: _openAddLead,
       icon: const Icon(Icons.add),
-      label: const Text('Add mock companies'),
+      label: const Text('Add a sourced lead'),
     );
   }
 
@@ -446,6 +587,37 @@ class _DashboardState extends State<Dashboard> {
               child: Text(line),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _campaignSetupCard() {
+    return Card(
+      color: AppColors.softBlue,
+      child: ListTile(
+        leading: const Icon(Icons.tune_rounded, color: AppColors.primary),
+        title: const Text('Set up your campaign'),
+        subtitle: const Text(
+          'Add your offer and ideal customer profile before AI analysis.',
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: _openCampaignSettings,
+      ),
+    );
+  }
+
+  Widget _errorCard(String error) {
+    return Card(
+      color: const Color(0xFFFFE4E6),
+      child: ListTile(
+        leading: const Icon(Icons.error_outline, color: Colors.red),
+        title: const Text('Could not load your workspace'),
+        subtitle: Text(error),
+        trailing: IconButton(
+          tooltip: 'Retry',
+          onPressed: _loadData,
+          icon: const Icon(Icons.refresh),
+        ),
       ),
     );
   }
@@ -540,83 +712,383 @@ class _DashboardState extends State<Dashboard> {
   }
 
   Future<void> _openAddLead() async {
-    final input = TextEditingController();
-    final result = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Add mock companies'),
-        content: TextField(
-          controller: input,
-          autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'Company name, one per line',
+    final controllers = {
+      'company': TextEditingController(),
+      'name': TextEditingController(),
+      'email': TextEditingController(),
+      'title': TextEditingController(),
+      'industry': TextEditingController(),
+      'website': TextEditingController(),
+      'source': TextEditingController(),
+    };
+    final formKey = GlobalKey<FormState>();
+    Map<String, String>? result;
+    try {
+      result = await showDialog<Map<String, String>>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Add sourced lead'),
+          content: SizedBox(
+            width: 440,
+            child: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: controllers['company'],
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Company name *',
+                      ),
+                      validator: (value) =>
+                          value == null || value.trim().isEmpty
+                          ? 'Company name is required.'
+                          : null,
+                    ),
+                    _leadInput(controllers['name']!, 'Contact name'),
+                    _leadInput(controllers['title']!, 'Contact title'),
+                    _leadInput(controllers['email']!, 'Business email'),
+                    _leadInput(controllers['industry']!, 'Industry'),
+                    _leadInput(controllers['website']!, 'Company website'),
+                    TextFormField(
+                      controller: controllers['source'],
+                      decoration: const InputDecoration(
+                        labelText: 'Source URL *',
+                        hintText: 'https://...',
+                      ),
+                      validator: (value) {
+                        final uri = Uri.tryParse(value?.trim() ?? '');
+                        if (uri == null ||
+                            !uri.hasAuthority ||
+                            !['http', 'https'].contains(uri.scheme)) {
+                          return 'Enter the public URL where you verified this lead.';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
-          maxLines: 4,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (!(formKey.currentState?.validate() ?? false)) return;
+                Navigator.pop(
+                  dialogContext,
+                  controllers.map(
+                    (key, value) => MapEntry(key, value.text.trim()),
+                  ),
+                );
+              },
+              child: const Text('Save lead'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, input.text),
-            child: const Text('Add leads'),
-          ),
-        ],
+      );
+    } finally {
+      for (final controller in controllers.values) {
+        controller.dispose();
+      }
+    }
+    if (result == null) return;
+    final campaign = _campaign;
+    if (campaign == null) {
+      _message('Your campaign is not ready yet. Retry loading the workspace.');
+      return;
+    }
+    try {
+      await _repository.addLead(
+        campaignId: campaign.id,
+        company: result['company']!,
+        name: result['name']!,
+        email: result['email']!,
+        title: result['title']!,
+        industry: result['industry']!,
+        website: result['website']!,
+        sourceUrl: result['source']!,
+      );
+      await _refreshLeads();
+      _message('Lead saved to Supabase');
+    } on PostgrestException catch (error) {
+      _message(error.message);
+    } on AuthException catch (error) {
+      _message(error.message);
+    }
+  }
+
+  Widget _leadInput(TextEditingController controller, String label) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: TextFormField(
+        controller: controller,
+        decoration: InputDecoration(labelText: label),
       ),
     );
-    input.dispose();
-    if (result == null) return;
-    final companies = result
-        .split(RegExp(r'[\r\n,]+'))
-        .map((value) => value.trim())
-        .where((value) => value.isNotEmpty);
-    setState(() => _leads.insertAll(0, companies.map(mockLead)));
-    _message('Mock leads added to the sheet');
+  }
+
+  Future<void> _openCampaignSettings() async {
+    final campaign = _campaign;
+    if (campaign == null) {
+      _message('Your campaign is not ready yet. Retry loading the workspace.');
+      return;
+    }
+    final name = TextEditingController(text: campaign.name);
+    final product = TextEditingController(text: campaign.productDescription);
+    final icp = TextEditingController(text: campaign.idealCustomerProfile);
+    Map<String, String>? values;
+    try {
+      values = await showDialog<Map<String, String>>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Campaign settings'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: name,
+                    decoration: const InputDecoration(
+                      labelText: 'Campaign name',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: product,
+                    minLines: 2,
+                    maxLines: 4,
+                    decoration: const InputDecoration(
+                      labelText: 'What do you offer?',
+                      hintText: 'Describe your product or service',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: icp,
+                    minLines: 2,
+                    maxLines: 4,
+                    decoration: const InputDecoration(
+                      labelText: 'Ideal customer profile',
+                      hintText: 'Industry, size, location, roles, or needs',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, {
+                'name': name.text.trim(),
+                'product': product.text.trim(),
+                'icp': icp.text.trim(),
+              }),
+              child: const Text('Save campaign'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      name.dispose();
+      product.dispose();
+      icp.dispose();
+    }
+    if (values == null) return;
+    try {
+      final updated = await _repository.saveCampaign(
+        Campaign(
+          id: campaign.id,
+          name: values['name']!.isEmpty ? 'My campaign' : values['name']!,
+          productDescription: values['product']!,
+          idealCustomerProfile: values['icp']!,
+        ),
+      );
+      if (mounted) setState(() => _campaign = updated);
+      _message('Campaign settings saved');
+    } on PostgrestException catch (error) {
+      _message(error.message);
+    }
+  }
+
+  Future<void> _refreshLeads() async {
+    final campaign = _campaign;
+    if (campaign == null) return;
+    final leads = await _repository.loadLeads(campaign.id);
+    if (mounted) setState(() => _leads = leads);
   }
 
   void _showDetails(Lead lead) {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (context) => Padding(
+      isScrollControlled: true,
+      builder: (sheetContext) => Padding(
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 30),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(lead.name, style: Theme.of(context).textTheme.titleLarge),
-            Text(lead.company, style: const TextStyle(color: AppColors.muted)),
-            const Divider(height: 28),
-            Text('Email: ${lead.email}'),
-            Text('Title: ${lead.title}'),
-            Text('Industry: ${lead.industry}'),
-            Text('Website: ${lead.website}'),
-            Text('Tags: ${lead.tags.join(', ')}'),
-            const SizedBox(height: 12),
-            Text(
-              lead.coldEmail,
-              style: const TextStyle(color: AppColors.muted),
-            ),
-          ],
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                lead.name.isEmpty ? lead.company : lead.name,
+                style: Theme.of(sheetContext).textTheme.titleLarge,
+              ),
+              Text(
+                lead.company,
+                style: const TextStyle(color: AppColors.muted),
+              ),
+              const Divider(height: 28),
+              Text('Email: ${_displayValue(lead.email)}'),
+              Text('Title: ${_displayValue(lead.title)}'),
+              Text('Industry: ${_displayValue(lead.industry)}'),
+              Text('Website: ${_displayValue(lead.website)}'),
+              Text('Source: ${_displayValue(lead.sourceUrl)}'),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<LeadStatus>(
+                initialValue: lead.status,
+                decoration: const InputDecoration(labelText: 'Lead status'),
+                items: LeadStatus.values
+                    .map(
+                      (status) => DropdownMenuItem(
+                        value: status,
+                        child: Text(statusText(status)),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (status) {
+                  if (status != null && status != lead.status) {
+                    Navigator.pop(sheetContext);
+                    _changeStatus(lead, status);
+                  }
+                },
+              ),
+              const SizedBox(height: 14),
+              if (lead.score != null) ...[
+                Text('AI fit score: ${lead.score}/100'),
+                const SizedBox(height: 6),
+                Text(lead.scoreRationale),
+              ],
+              if (lead.aiSummary.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Company summary',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                Text(lead.aiSummary),
+              ],
+              if (lead.coldEmail.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Outreach draft · review before sending',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                Text(lead.coldEmail),
+              ],
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _isAnalyzing
+                      ? null
+                      : () {
+                          Navigator.pop(sheetContext);
+                          _analyzeLead(lead);
+                        },
+                  icon: const Icon(Icons.auto_awesome),
+                  label: Text(
+                    _isAnalyzing ? 'Analyzing...' : 'Analyze with AI',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'AI suggestions use only the details you entered and should be checked before use.',
+                style: TextStyle(color: AppColors.muted, fontSize: 11),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
+  String _displayValue(String value) => value.isEmpty ? 'Not provided' : value;
+
+  Future<void> _changeStatus(Lead lead, LeadStatus status) async {
+    try {
+      await _repository.updateStatus(lead, status);
+      await _refreshLeads();
+      _message('Lead status updated');
+    } on PostgrestException catch (error) {
+      _message(error.message);
+    }
+  }
+
+  Future<void> _analyzeLead(Lead lead) async {
+    final campaign = _campaign;
+    if (campaign == null) {
+      _message('Your campaign is not ready yet.');
+      return;
+    }
+    if (campaign.productDescription.isEmpty ||
+        campaign.idealCustomerProfile.isEmpty) {
+      _message(
+        'Add your offer and ideal customer profile in Campaign settings.',
+      );
+      return;
+    }
+    setState(() => _isAnalyzing = true);
+    try {
+      await _repository.analyzeLead(lead.id);
+      await _refreshLeads();
+      _message(
+        'AI analysis saved. Review the score and draft before using them.',
+      );
+    } on FunctionException catch (error) {
+      final details = error.details;
+      final message = details is Map && details['error'] is String
+          ? details['error'] as String
+          : error.toString();
+      _message(message);
+    } on PostgrestException catch (error) {
+      _message(error.message);
+    } finally {
+      if (mounted) setState(() => _isAnalyzing = false);
+    }
+  }
+
   Future<void> _export() async {
     final csv = [
-      'Name,Company,Status,Score,Email,Title,Industry,Website',
+      'Contact,Company,Status,Fit score,Email,Title,Industry,Website,Source,AI rationale,AI summary,Outreach draft',
       ..._leads.map(
         (lead) => [
           lead.name,
           lead.company,
           statusText(lead.status),
-          lead.score.toString(),
+          lead.score?.toString() ?? '',
           lead.email,
           lead.title,
           lead.industry,
           lead.website,
+          lead.sourceUrl,
+          lead.scoreRationale,
+          lead.aiSummary,
+          lead.coldEmail,
         ].map(_csv).join(','),
       ),
     ].join('\r\n');

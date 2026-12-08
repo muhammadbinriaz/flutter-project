@@ -1,45 +1,71 @@
 # Leads MVP
 
-A presentation-first Flutter web app for demonstrating a lead-generation UI.
-This version intentionally uses mock data only. There is no database, scraper,
-AI service, or live API in the demo.
+A Flutter web lead-research workspace backed by Supabase. Users create a
+campaign, add business leads with a source URL, track their pipeline, and
+request a Groq-generated company summary, fit score, and outreach draft. AI
+results are suggestions for human review; the app does not send outreach or
+scrape websites.
 
-## Run
+## Supabase setup
+
+1. Create a Supabase project and enable **Authentication → Providers → Email**.
+   If email confirmation is on, configure the project Site URL and redirect URL
+   for your local or deployed web app.
+2. In **SQL Editor**, run
+   [`supabase/migrations/20261208210000_initial_schema.sql`](supabase/migrations/20261208210000_initial_schema.sql).
+   It creates the campaign, lead, and activity tables, plus owner-scoped Row
+   Level Security policies.
+3. Copy the project URL and the browser-safe **publishable** key from the
+   project's API settings. Do not use the `service_role` key in Flutter.
+4. Configure the `GROQ_API_KEY` and `GROQ_MODEL` Edge Function secrets in
+   **Project Settings → Edge Functions → Secrets**. Select a model currently
+   available to your Groq account. Never put the Groq key in the Flutter app,
+   source control, or chat.
+5. From the repository root, deploy the function with the Supabase CLI:
+
+   ```powershell
+   supabase login
+   supabase link --project-ref YOUR_PROJECT_REF
+   supabase functions deploy analyze-lead
+   ```
+
+   Supabase supplies the function's project URL and anon key automatically.
+   The function validates the signed-in user and uses Row Level Security when
+   reading and updating their lead.
+
+## Run locally
+
+Pass the Supabase URL and publishable key at build/run time:
 
 ```powershell
 flutter pub get
-flutter run -d web-server --web-hostname localhost --web-port 3000
+flutter run -d chrome `
+  --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co `
+  --dart-define=SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY
 ```
 
-Demo login:
+For static web hosting, build with the same defines and publish `build/web`:
 
-```text
-Email: alex@leads.mvp
-Password: leads123
+```powershell
+flutter build web `
+  --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co `
+  --dart-define=SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_KEY
 ```
 
-## Simple project structure
+When the defines are missing, the app displays a setup prompt rather than
+falling back to mock authentication or data.
 
-```text
-lib/
-  main.dart       App entry point and login/dashboard switch
-  theme.dart      Global colors and Material theme
-  models.dart     Lead and status data types
-  mock_data.dart  Six demo leads and mock lead generation
-  auth.dart       Mock login screen and validation
-  dashboard.dart  Dashboard, lead list, insights, profile, and actions
-```
+## Demo workflow
 
-## Demo flow
-
-1. Sign in with the demo credentials.
-2. Review the dashboard and six prepared mock leads.
-3. Open Leads and filter by status.
-4. Tap a lead to view details.
-5. Open Profile and use **Add mock leads**.
-6. Enter company names and show the new rows appearing in the lead sheet.
-7. Export the mock lead sheet as CSV.
-8. Use **Log out** to return to login.
+1. Create an account and sign in.
+2. Open **Profile → Campaign settings** and enter the offer and ideal customer
+   profile.
+3. Add a company and enter its business details plus the public URL where the
+   details were verified.
+4. Open the lead and choose **Analyze with AI**.
+5. Review the saved summary, fit rationale, and outreach draft; update the lead
+   status when appropriate.
+6. Export the campaign's leads as CSV.
 
 ## Verify
 

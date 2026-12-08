@@ -1,20 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme/theme.dart';
 
-class AuthController {
-  static const demoEmail = 'alex@gmail.com';
-  static const demoPassword = 'leads123';
-
-  bool login(String email, String password) {
-    return email.trim().toLowerCase() == demoEmail && password == demoPassword;
-  }
-}
-
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key, required this.onLogin});
-
-  final VoidCallback onLogin;
+  const AuthScreen({super.key});
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -24,7 +14,10 @@ class _AuthScreenState extends State<AuthScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _showPassword = false;
+  bool _isSignUp = false;
+  bool _isLoading = false;
   String? _error;
+  String? _notice;
 
   @override
   void dispose() {
@@ -33,11 +26,40 @@ class _AuthScreenState extends State<AuthScreen> {
     super.dispose();
   }
 
-  void _login() {
-    if (AuthController().login(_email.text, _password.text)) {
-      widget.onLogin();
-    } else {
-      setState(() => _error = 'Invalid email or password.');
+  Future<void> _submit() async {
+    final email = _email.text.trim();
+    final password = _password.text;
+    if (email.isEmpty || password.isEmpty) {
+      setState(() {
+        _error = 'Enter your email and password.';
+        _notice = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+      _notice = null;
+    });
+
+    try {
+      final auth = Supabase.instance.client.auth;
+      if (_isSignUp) {
+        final response = await auth.signUp(email: email, password: password);
+        if (response.session == null && mounted) {
+          setState(() {
+            _notice = 'Account created. Check your email to confirm it, then sign in.';
+            _isSignUp = false;
+          });
+        }
+      } else {
+        await auth.signInWithPassword(email: email, password: password);
+      }
+    } on AuthException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -54,45 +76,83 @@ class _AuthScreenState extends State<AuthScreen> {
               children: [
                 _logo(),
                 const SizedBox(height: 28),
-                Text('Welcome back', style: Theme.of(context).textTheme.headlineMedium),
+                Text(
+                  _isSignUp ? 'Create your account' : 'Welcome back',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
                 const SizedBox(height: 8),
-                const Text('Sign in to continue to your lead workspace.'),
+                const Text('Sign in to manage your lead research workspace.'),
                 const SizedBox(height: 28),
                 TextField(
                   controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email],
                   decoration: const InputDecoration(labelText: 'Email'),
                 ),
                 const SizedBox(height: 14),
                 TextField(
                   controller: _password,
                   obscureText: !_showPassword,
-                  onSubmitted: (_) => _login(),
+                  autofillHints: [
+                    _isSignUp
+                        ? AutofillHints.newPassword
+                        : AutofillHints.password,
+                  ],
+                  onSubmitted: (_) => _submit(),
                   decoration: InputDecoration(
                     labelText: 'Password',
                     suffixIcon: IconButton(
-                      tooltip: _showPassword ? 'Hide password' : 'Show password',
-                      onPressed: () => setState(() => _showPassword = !_showPassword),
+                      tooltip: _showPassword
+                          ? 'Hide password'
+                          : 'Show password',
+                      onPressed: () =>
+                          setState(() => _showPassword = !_showPassword),
                       icon: Icon(
                         _showPassword ? Icons.visibility_off : Icons.visibility,
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Demo login: alex@gmail.com / leads123',
-                  style: TextStyle(color: AppColors.muted, fontSize: 12),
-                ),
                 if (_error != null) ...[
                   const SizedBox(height: 14),
                   Text(_error!, style: const TextStyle(color: Colors.red)),
+                ],
+                if (_notice != null) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    _notice!,
+                    style: const TextStyle(color: AppColors.primary),
+                  ),
                 ],
                 const SizedBox(height: 24),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
-                    onPressed: _login,
-                    child: const Text('Sign in'),
+                    onPressed: _isLoading ? null : _submit,
+                    child: Text(
+                      _isLoading
+                          ? 'Please wait...'
+                          : _isSignUp
+                          ? 'Create account'
+                          : 'Sign in',
+                    ),
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.center,
+                  child: TextButton(
+                    onPressed: _isLoading
+                        ? null
+                        : () => setState(() {
+                            _isSignUp = !_isSignUp;
+                            _error = null;
+                            _notice = null;
+                          }),
+                    child: Text(
+                      _isSignUp
+                          ? 'Already have an account? Sign in'
+                          : 'New here? Create an account',
+                    ),
                   ),
                 ),
               ],
@@ -114,7 +174,11 @@ class _AuthScreenState extends State<AuthScreen> {
       alignment: Alignment.center,
       child: const Text(
         'L',
-        style: TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w800),
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: 25,
+          fontWeight: FontWeight.w800,
+        ),
       ),
     );
   }
