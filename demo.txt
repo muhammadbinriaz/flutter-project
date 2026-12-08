@@ -1,0 +1,841 @@
+LEADS MVP - COMPLETE PRESENTATION AND DEMO GUIDE
+================================================
+
+Purpose of this file
+--------------------
+This is the script for explaining and demonstrating the Leads MVP from start
+to finish. It explains:
+
+1. What problem the application solves.
+2. What a user does to obtain lead data.
+3. What each screen and button does.
+4. What happens internally after the user starts enrichment.
+5. How to run the application.
+6. How to give a reliable live demonstration.
+7. Which parts are offline demo behavior and which parts are prepared for a
+   real backend.
+
+
+1. ONE-SENTENCE PROJECT EXPLANATION
+-----------------------------------
+
+"Leads MVP is a Flutter web application that lets a researcher enter company
+names or websites, enrich them into structured lead records, review and filter
+the resulting pipeline, inspect lead details, and export the complete lead
+sheet as CSV."
+
+
+2. THE PROBLEM
+--------------
+
+A sales or business-development person normally has to collect company
+information manually from many places:
+
+- Company name
+- Contact person
+- Job title
+- Email and phone
+- Industry
+- Company size
+- Website and LinkedIn
+- ICP (ideal customer profile) tags
+- A first cold-email draft
+
+Manual collection is slow, inconsistent, difficult to track, and difficult to
+export. The app gives the user one workspace for entering companies, enriching
+them, checking the pipeline, and downloading the result.
+
+
+3. THE USER STORY: HOW A USER GETS DATA
+---------------------------------------
+
+The user journey is:
+
+STEP 1 - Open the application
+    The user opens the Flutter web app in a browser.
+    The initial workspace already contains six illustrative sample leads so
+    that the dashboard is useful immediately.
+
+STEP 2 - Start a lead search
+    The user clicks the blue "+" button in the center of the bottom
+    navigation bar. The same action is available from the demo note on the
+    Home, Leads, Insights, and Profile screens.
+
+STEP 3 - Enter companies or websites
+    In the "Find your next leads" sheet, the user enters one or more values:
+
+        Acme Corp
+        Globex
+        https://initech.io
+
+    Values can be separated by a new line or comma. Empty values are ignored
+    and duplicate values are removed.
+
+STEP 4 - Choose fields
+    The user selects the data to enrich:
+
+    - Contact name
+    - Email
+    - Phone
+    - Title
+    - Industry
+    - Company size
+    - Website
+    - LinkedIn
+    - ICP tags
+    - Cold email
+
+    At least one field remains selected.
+
+STEP 5 - Run enrichment
+    The user presses "Run lead enrichment".
+    The sheet closes and a progress banner appears at the top. The banner
+    shows the current company, completed count, total count, percentage, and a
+    progress bar.
+
+STEP 6 - Review the new data
+    Each completed company becomes a lead card. A new company is inserted at
+    the top of the lead list. If a company already exists, its record is
+    updated instead of creating a duplicate.
+
+STEP 7 - Inspect, filter, and export
+    The user can:
+
+    - Open a lead card to see all available details.
+    - Copy an email or phone number.
+    - Filter by All, New, Contacted, or Qualified.
+    - Search by lead name, company, or email.
+    - Open Insights to see counts and pipeline statistics.
+    - Press Export to download leads_mvp.csv.
+
+
+4. WHAT THE USER SEES
+---------------------
+
+TOP BAR
+    - Leads MVP branding.
+    - Notifications button.
+    - Notifications explains that the workspace is ready and, during a run,
+      shows enrichment progress.
+
+HOME SCREEN
+    The Home screen is the executive summary:
+
+    - Greeting and current date.
+    - Average lead score: average quality/priority score out of 100.
+    - Conversion: percentage of leads with Qualified status.
+    - New leads count.
+    - Priority leads: first four leads for quick attention.
+    - "See all" opens the Leads tab.
+    - Demo note starts the enrichment flow.
+
+    With the initial sample data, the expected values are:
+
+    - 6 leads
+    - Average lead score: 83/100
+    - New: 2
+    - Contacted: 2
+    - Qualified: 2
+    - Qualified share/conversion: 33%
+
+LEADS SCREEN
+    This is the operational lead sheet:
+
+    - Shows all opportunities in the pipeline.
+    - Filters by status.
+    - Searches by name, company, or email.
+    - Opens detailed lead information.
+    - Exports the selected data structure as CSV.
+
+INSIGHTS SCREEN
+    This is the reporting view:
+
+    - Lead status distribution.
+    - Total leads.
+    - Average lead score.
+    - Qualified share.
+
+PROFILE SCREEN
+    This is the workspace/settings view:
+
+    - Shows the demo user, Alex Khan.
+    - Shows Lead enrichment as Ready or Running.
+    - Shows the FastAPI API connection information.
+    - Provides another Export action.
+
+
+5. THE BEST LIVE DEMONSTRATION SCRIPT
+-------------------------------------
+
+Recommended demonstration order: approximately 6 to 10 minutes.
+
+PART A - Introduce the product
+    Say:
+    "This is Leads MVP, a lead research workspace. Instead of maintaining
+    scattered notes and spreadsheets, a user enters target companies, enriches
+    them, reviews the resulting pipeline, and exports a lead sheet."
+
+PART B - Show the starting dashboard
+    1. Point to the average lead score.
+    2. Point to New leads and Conversion.
+    3. Point to the priority lead cards.
+    4. Explain that the six opening records are illustrative sample data used
+       to make the presentation repeatable.
+
+PART C - Add new companies
+    1. Click the blue "+" button.
+    2. Enter:
+
+           Acme Corp
+           Globex
+           https://initech.io
+
+    3. Keep all enrichment fields selected for the most complete result.
+    4. Explain that the user can request only the fields needed for a
+       particular campaign.
+    5. Click "Run lead enrichment".
+
+PART D - Explain the progress
+    Point to the progress banner and say:
+    "The controller processes each company one by one. The UI receives a
+    state update after every company, so the user can see both the current
+    company and the total progress instead of waiting on a frozen screen."
+
+PART E - Inspect a result
+    1. Open the Leads tab.
+    2. Point out the newly created qualified lead at the top.
+    3. Open its card.
+    4. Show the contact name, email, title, industry, company size, website,
+       LinkedIn, ICP tags, and cold-email draft.
+    5. Explain that unavailable fields are labeled "not found" or "not
+       available"; the app does not silently invent missing fields.
+
+PART F - Filter and search
+    1. Click Qualified and show that only qualified leads remain.
+    2. Click the search icon.
+    3. Search for "Acme" and show that the list narrows.
+    4. Clear the search and return to All.
+
+PART G - Show reporting
+    1. Open Insights.
+    2. Show how the status counts and qualified share changed after enrichment.
+    3. Explain that the dashboard is recalculated from the current lead list.
+
+PART H - Export
+    1. Open Leads or Profile.
+    2. Click Export.
+    3. Accept the browser save/download action if shown.
+    4. Show the downloaded file named leads_mvp.csv.
+    5. Explain that the CSV contains a header row, one row per lead, and the
+       selected enrichment columns. Missing values receive explicit
+       placeholders.
+
+PART I - Close the presentation
+    Say:
+    "The result is a repeatable flow from target-company input to structured,
+    reviewable, exportable sales data. The current branch demonstrates this
+    flow offline, while the same lead model and UI are prepared for the
+    FastAPI scraping and AI enrichment service."
+
+
+6. HOW TO RUN THE DEMO ON WINDOWS
+---------------------------------
+
+Prerequisites:
+
+- Flutter SDK installed and available in PowerShell.
+- A browser such as Chrome or Edge.
+- This repository opened in PowerShell:
+
+      D:\uni-shit\leads generation MVP
+
+Install dependencies once:
+
+    flutter pub get
+
+Run the presentation version:
+
+    flutter run -d web-server --web-hostname localhost --web-port 3000
+
+Open the URL printed by Flutter, normally:
+
+    http://localhost:3000
+
+The offline demo does not require the FastAPI backend. This is the recommended
+way to present because it is deterministic and does not depend on internet
+access, scraping sites, API credentials, or backend availability.
+
+Stop the app:
+
+    Press Ctrl+C in the PowerShell window running Flutter.
+
+
+7. DEMO REHEARSAL CHECKLIST
+---------------------------
+
+Before the presentation:
+
+[ ] Run "flutter pub get".
+[ ] Run the web app on port 3000.
+[ ] Open the browser at http://localhost:3000.
+[ ] Confirm the Home dashboard is visible.
+[ ] Confirm the starting average lead score is 83/100.
+[ ] Click "+" once and confirm the enrichment sheet opens.
+[ ] Prepare the exact sample input:
+
+        Acme Corp
+        Globex
+        https://initech.io
+
+[ ] Keep all fields selected.
+[ ] Run enrichment and wait until the success message appears.
+[ ] Open a generated lead and confirm the detail sheet is visible.
+[ ] Test Qualified filter.
+[ ] Test search.
+[ ] Test CSV export.
+[ ] Close unnecessary browser tabs and enlarge the browser window.
+[ ] Keep a backup screenshot or a previously downloaded CSV in case a live
+    browser download is blocked by presentation settings.
+
+During the presentation:
+
+- Do not refresh after entering your new companies unless you want to reset
+  the in-memory demo state.
+- Wait for the progress banner to finish before opening a lead.
+- If the browser blocks a download, explain the export action and show the
+  export success/cancel message rather than stopping the demo.
+
+
+8. HOW THE APP WORKS INTERNALLY
+--------------------------------
+
+Startup flow:
+
+    main.dart
+        -> LeadsMvpApp in app.dart
+        -> buildAppTheme()
+        -> LeadFlowHome
+        -> DemoLeadsController
+        -> initial demoLeads list
+
+Screen/state flow:
+
+    LeadFlowHome
+        owns the screen shell and bottom navigation.
+        reads values from DemoLeadsController.
+        rebuilds when the controller notifies listeners.
+
+    DemoLeadsController
+        owns the lead list, active tab, search query, status filter, selected
+        enrichment fields, and progress values.
+
+    MockLeadService
+        receives one company at a time.
+        waits briefly to make progress visible.
+        deterministically creates a Lead object from the company name.
+
+    Lead model
+        is the common shape used by cards, details, insights, and export.
+
+After the user presses Run:
+
+    CampaignSheet returns company input and selected fields.
+    LeadFlowHome normalizes the input into unique company values.
+    DemoLeadsController sets isProcessing and resets progress.
+    MockLeadService enriches each company.
+    The controller inserts or updates the Lead.
+    ChangeNotifier tells the screen to rebuild.
+    The progress banner and dashboard update.
+    After the final company, a completion SnackBar is displayed.
+
+
+9. OFFLINE DEMO VERSUS LIVE BACKEND
+------------------------------------
+
+CURRENT PRESENTATION BEHAVIOR
+    The current controller is constructed with MockLeadService. Therefore,
+    the button works without a backend and produces deterministic illustrative
+    results. The generated email addresses and websites use ".example"
+    domains. They are demonstration data, not real contacts.
+
+    Important: the current presentation build does not make live HTTP calls
+    when the user presses the enrichment button. It uses the offline service
+    so the complete interaction can be demonstrated reliably.
+
+PREPARED BACKEND CONTRACT
+    The repository also contains LeadApi. Its intended contract is:
+
+    1. POST /process with:
+
+           {"companies": ["Acme Corp", "https://initech.io"]}
+
+    2. Receive a job_id.
+    3. Poll GET /process/{job_id}/status.
+    4. Read completed count, total count, current company, and results.
+    5. Convert API rows into Lead objects.
+
+    The API base URL can be configured with:
+
+        flutter run --dart-define=API_BASE_URL=https://your-api.example.com
+
+    The default backend address is http://localhost:8000. On an Android
+    emulator, the code uses http://10.0.2.2:8000.
+
+IMPORTANT PRESENTATION HONESTY
+    Do not say that the current "+" action is scraping live companies unless
+    the controller has first been changed to use the real LeadApi service.
+    In the current demo, explain it as an offline enrichment simulation that
+    proves the complete product flow and UI behavior.
+
+
+10. WHAT IS AND IS NOT PERSISTED
+--------------------------------
+
+- The initial sample leads are loaded from code.
+- New demo leads live in application memory.
+- Refreshing the browser resets the session to the initial sample workspace.
+- There is no login screen in the current MVP.
+- There is no database in the current Flutter demo.
+- CSV export creates a local file for the user.
+- The live backend, when connected, is responsible for scraping/enrichment
+  and job processing; its storage behavior is outside this Flutter UI.
+
+
+11. COMMON QUESTIONS AND ANSWERS
+---------------------------------
+
+Q: Where does the user get data?
+A: The user enters company names or websites. In the current presentation
+   branch, the offline mock service creates predictable demonstration data.
+   In the intended live version, the FastAPI /process service scrapes and
+   enriches the submitted companies.
+
+Q: Is the data real?
+A: The six opening records are illustrative. Results produced by the offline
+   demo are deterministic mock data and use .example addresses. Live data
+   requires the FastAPI lead engine to be connected and configured.
+
+Q: Why is there a progress bar if the demo is offline?
+A: The demo intentionally simulates one-company-at-a-time processing. This
+   makes the user experience and state transitions visible and mirrors the
+   expected asynchronous backend workflow.
+
+Q: What happens if an email is missing?
+A: The lead remains in the list, and the UI displays "Email not found" or
+   another explicit placeholder. The export also preserves an explicit
+   missing-value label.
+
+Q: Can the user export only filtered leads?
+A: The current Export action exports the complete lead list, using the
+   selected enrichment fields. Filters and search change what is displayed,
+   not the export scope.
+
+Q: What do the statuses mean?
+A: New means the lead has not been contacted, Contacted means outreach has
+   happened, and Qualified means it is considered a qualified opportunity.
+   Offline enrichment creates new submitted companies as Qualified so the
+   result is immediately visible in the pipeline.
+
+Q: What does the score represent?
+A: It is a simple 0-100 lead-priority score used by the MVP to communicate
+   lead quality without presenting fictional monetary values. Qualified leads
+   receive higher scores than new or failed leads in the demo.
+
+
+12. TECHNICAL FILE MAP
+----------------------
+
+lib/main.dart
+    Application entry point.
+
+lib/app.dart
+    MaterialApp, theme, and root screen.
+
+lib/screens/lead_flow_home.dart
+    Main screen shell and state connection.
+
+lib/screens/parts/
+    Top bar, dashboard, leads, insights/profile, bottom navigation, and
+    lead actions split into readable files.
+
+lib/controllers/demo_leads_controller.dart
+    Single source of truth for current demo leads and UI state.
+
+lib/services/mock_lead_service.dart
+    Offline deterministic enrichment service used by the presentation.
+
+lib/services/lead_api.dart
+    HTTP client for the intended FastAPI process/status endpoints.
+
+lib/data/mock_leads.dart
+    Six illustrative starting leads.
+
+lib/models/lead.dart
+    Lead data model and API JSON conversion.
+
+lib/models/enrichment_field.dart
+    List of selectable enrichment fields.
+
+lib/widgets/
+    Reusable cards, sheets, metrics, status pills, and dashboard components.
+
+test/widget_test.dart
+    Checks model null handling, dashboard rendering, filtering, and the
+    enrichment form.
+
+
+13. VALIDATION COMMANDS
+-----------------------
+
+Use these before submitting or presenting the project:
+
+    flutter analyze
+    flutter test
+    flutter build web
+
+Expected result:
+
+- No analyzer errors.
+- Widget tests pass.
+- Web build completes successfully.
+
+
+14. FINAL 30-SECOND SUMMARY
+---------------------------
+
+"Leads MVP starts with a sales researcher who needs a clean lead sheet. The
+researcher enters companies or websites, chooses the information to enrich,
+starts a run, watches progress, and receives structured lead cards. They can
+then inspect details, search and filter the pipeline, review conversion
+insights, copy contact details, and export a CSV for outreach. The current
+presentation uses a reliable offline enrichment service, while the project
+also defines the FastAPI integration needed for live scraping and enrichment."
+
+
+15. EXACT START-TO-END PRESENTATION SCRIPT
+------------------------------------------
+
+Use this section during the presentation. The text in quotation marks is what
+you can say aloud. The lines beginning with CLICK describe what you do on the
+screen.
+
+BEFORE THE AUDIENCE ARRIVES
+
+1. Open PowerShell.
+2. Go to the project folder:
+
+       cd "D:\uni-shit\leads generation MVP"
+
+3. Start the app:
+
+       flutter run -d web-server --web-hostname localhost --web-port 3000
+
+4. Open the URL shown by Flutter, normally:
+
+       http://localhost:3000
+
+5. Keep the PowerShell window open. Do not press Ctrl+C until the presentation
+   is finished.
+
+OPENING - 30 SECONDS
+
+CLICK:
+    Leave the Home screen visible.
+
+SAY:
+    "I am presenting Leads MVP, a lead-generation workspace. Its purpose is
+    to reduce the manual work involved in collecting company and contact
+    information. The user enters target companies, chooses the information
+    required, enriches the companies, reviews the pipeline, and exports the
+    final lead sheet."
+
+SHOW:
+    Point to the six initial lead cards and the dashboard metrics.
+
+SAY:
+    "The application opens with an illustrative workspace. This gives us
+    existing data to review immediately and makes the dashboard useful before
+    a new enrichment run is started."
+
+PART 1 - EXPLAIN THE DASHBOARD - 60 SECONDS
+
+CLICK:
+    Point to Average lead score, New leads, Conversion, and Priority leads.
+
+SAY:
+    "The Home screen is the summary view. Average lead score communicates the
+    overall quality and priority of the current leads. New leads shows
+    opportunities that are ready for outreach. Conversion shows the share of
+    qualified opportunities. Priority leads puts the hottest records in front
+    of the user."
+
+SAY:
+    "The starting demo data contains six illustrative leads. The initial
+    average lead score is 83 out of 100, with two new, two contacted, and two
+    qualified leads."
+
+PART 2 - START A NEW LEAD RUN - 90 SECONDS
+
+CLICK:
+    Click the blue "+" button in the center of the bottom navigation bar.
+
+SAY:
+    "To obtain new data, the user presses the plus button. This opens the
+    enrichment form."
+
+CLICK:
+    In the company text area, type exactly:
+
+        Acme Corp
+        Globex
+        https://initech.io
+
+SAY:
+    "The user can provide company names or websites. Multiple values can be
+    entered on separate lines or separated by commas."
+
+CLICK:
+    Leave the enrichment fields selected, or briefly uncheck Phone and
+    LinkedIn if you want to demonstrate field selection.
+
+SAY:
+    "The user chooses which fields are needed. This keeps enrichment focused
+    on the requirements of the campaign. For this demonstration, I will keep
+    all fields selected so the result is easy to inspect."
+
+CLICK:
+    Press "Run lead enrichment".
+
+SAY:
+    "Now I start the enrichment run. In this presentation build, the results
+    are generated by the offline demo service. This makes the demonstration
+    reliable and repeatable without requiring internet access or API
+    credentials. The user experience represents the same type of process that
+    the live backend would perform."
+
+PART 3 - EXPLAIN PROCESSING - 30 SECONDS
+
+CLICK:
+    While the run is active, point to the blue progress banner at the top.
+
+SAY:
+    "The progress banner shows the current company, how many companies have
+    been completed, the total number of companies, the percentage, and a
+    progress bar. The interface remains understandable instead of appearing
+    frozen."
+
+WAIT:
+    Wait until the completion message appears. Do not click around while the
+    enrichment run is active.
+
+SAY:
+    "When processing finishes, the new companies are added to the lead list.
+    If the same company is submitted again, its existing record is updated
+    instead of creating a duplicate."
+
+PART 4 - REVIEW A GENERATED LEAD - 60 SECONDS
+
+CLICK:
+    Click "Leads" in the bottom navigation.
+
+SAY:
+    "The Leads screen is the operational lead sheet. The newly processed
+    companies appear at the top."
+
+CLICK:
+    Click the top generated lead card.
+
+SAY:
+    "The detail view shows the structured lead record: contact name, company,
+    title, email, industry, company size, website, LinkedIn, ICP tags, and a
+    cold-email draft when those fields were requested."
+
+SAY:
+    "Because this is mock data, generated contact addresses and websites use
+    example domains. They demonstrate the data shape and workflow; they are
+    not real contacts."
+
+CLICK:
+    Close the detail sheet.
+    Optionally click the email or phone action on a lead card.
+
+SAY:
+    "The user can copy available contact information directly from a lead
+    card. If a field is unavailable, the app reports that clearly instead of
+    silently showing fake data."
+
+PART 5 - FILTER AND SEARCH - 45 SECONDS
+
+CLICK:
+    Select the "Qualified" filter.
+
+SAY:
+    "The status filters help the user focus on a stage of the pipeline. I am
+    now viewing only qualified opportunities."
+
+CLICK:
+    Press the search icon and type:
+
+        Acme
+
+SAY:
+    "Search can narrow the list by lead name, company name, or email address."
+
+CLICK:
+    Clear the search and select "All".
+
+PART 6 - SHOW INSIGHTS - 45 SECONDS
+
+CLICK:
+    Open "Insights" in the bottom navigation.
+
+SAY:
+    "Insights gives a quick report of the workspace. It shows how many leads
+    are new, contacted, or qualified, as well as the total leads, estimated
+    pipeline, and qualified share."
+
+SAY:
+    "These values update from the current lead list, so the new enrichment
+    results are reflected in the dashboard."
+
+PART 7 - DOWNLOAD THE MOCK CSV - 90 SECONDS
+
+YES, THE MOCK CSV CAN BE DOWNLOADED.
+
+The CSV is created from the current in-memory lead list, including both the
+six initial illustrative leads and any companies added during the demo.
+It is not a fake button: the app creates a real CSV file using the browser
+download/save mechanism.
+
+CLICK:
+    Open the "Leads" tab.
+
+CLICK:
+    Press "Export" in the top-right area of the Priority leads section.
+    You can also export from the Profile tab.
+
+IF THE BROWSER SHOWS A SAVE DIALOG:
+    Choose Downloads or Desktop and confirm the save.
+
+EXPECTED FILE:
+
+    leads_mvp.csv
+
+SAY:
+    "The Export action converts the current lead records into a CSV lead
+    sheet. The first row contains the column headers. The following rows
+    contain one company per lead. The exported columns depend on the selected
+    enrichment fields, and unavailable values are written with explicit
+    labels such as Email not found."
+
+SAY:
+    "This file can be opened in Microsoft Excel, Google Sheets, or any CRM
+    import workflow that accepts CSV."
+
+TO SHOW THE FILE:
+    1. Open the Downloads folder.
+    2. Double-click leads_mvp.csv.
+    3. Show the headers and a few rows.
+
+IMPORTANT:
+    Export is for the complete current lead list. The visible search/filter
+    changes the screen, but the current implementation exports all leads,
+    not only the currently filtered cards.
+
+IF THE DOWNLOAD DOES NOT APPEAR:
+    Check the browser downloads icon or its download permission prompt.
+    If the browser is blocking downloads, allow downloads for localhost and
+    press Export again. You can also explain the generated filename and show
+    the success message in the app.
+
+PART 8 - SHOW PROFILE AND BACKEND PREPARATION - 45 SECONDS
+
+CLICK:
+    Open "Profile".
+
+SAY:
+    "The Profile screen represents workspace connections and actions. It
+    shows the enrichment service status, the API connection information, and
+    another way to export the lead sheet."
+
+CLICK:
+    Press "API connection" if you want to show the information dialog.
+
+SAY:
+    "The project is also prepared for a FastAPI lead engine. The intended
+    live flow sends companies to POST /process, receives a job ID, polls
+    GET /process/{job_id}/status, and maps the returned records into the same
+    Lead model used by this interface."
+
+SAY:
+    "For this presentation I am using the offline service, because it proves
+    the full product flow without depending on a running backend."
+
+CLOSING - 30 SECONDS
+
+SAY:
+    "To summarize, the complete flow is: enter target companies, select the
+    required fields, run enrichment, monitor progress, review the generated
+    lead records, filter and search the pipeline, inspect insights, and
+    download the lead sheet as CSV. This demonstrates the user journey from
+    zero input to an actionable lead file."
+
+
+16. SIMPLE FLOW TO MEMORIZE
+---------------------------
+
+Memorize this order:
+
+    HOME
+      -> explain dashboard
+    PLUS
+      -> enter companies
+      -> choose fields
+      -> run enrichment
+    PROGRESS
+      -> explain processing
+    LEADS
+      -> open generated lead
+      -> show details
+      -> filter and search
+    INSIGHTS
+      -> show updated statistics
+    EXPORT
+      -> download leads_mvp.csv
+      -> open the file
+    PROFILE
+      -> explain backend preparation
+    CLOSE
+      -> summarize zero-to-hero flow
+
+
+17. ONE-MINUTE EMERGENCY DEMO
+-----------------------------
+
+If presentation time is very short:
+
+1. Start on Home and say what the dashboard shows.
+2. Press "+".
+3. Enter "Acme Corp".
+4. Press "Run lead enrichment".
+5. Wait for completion.
+6. Open Leads and show the generated lead details.
+7. Press Export and show leads_mvp.csv.
+8. Say:
+
+   "This is the complete path from one company input to a structured,
+   reviewable, downloadable lead record."
+
+
+18. WHAT TO SAY IF THE EXAMINER ASKS ABOUT MOCK DATA
+-----------------------------------------------------
+
+Use this answer:
+
+"The current MVP deliberately includes an offline deterministic enrichment
+service for demonstrations. It allows us to prove the UI, state management,
+progress reporting, lead model, filtering, detail view, and CSV export without
+external dependencies. The codebase also contains the LeadApi client and the
+FastAPI endpoint contract for replacing the mock service with live scraping
+and enrichment. The screens and lead model do not need to change for that
+integration."
