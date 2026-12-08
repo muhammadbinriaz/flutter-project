@@ -1,2 +1,5 @@
 [functions.analyze-lead]
 verify_jwt = true
+
+[functions.research-company]
+verify_jwt = true
