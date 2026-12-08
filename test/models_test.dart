@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:leads_generation_mvp/models/models.dart';
+import 'package:leads_generation_mvp/repository/lead_repository.dart';
 
 Map<String, dynamic> leadJson({String status = 'new', int? score}) => {
   'id': 'lead-id',
@@ -19,6 +20,56 @@ Map<String, dynamic> leadJson({String status = 'new', int? score}) => {
 };
 
 void main() {
+  test('parses catalog company provenance and public-company fields', () {
+    final profile = CompanyProfile.fromJson({
+      'company_name': 'Amazon.com, Inc.',
+      'domain': 'amazon.com',
+      'ticker': 'AMZN',
+      'cik': '0001018724',
+      'industry': 'Online retail and cloud computing',
+      'headquarters': 'Seattle, Washington',
+      'chief_executive': 'Andy Jassy',
+      'employee_count': 1556000,
+      'annual_revenue': 637959000000,
+      'revenue_currency': 'USD',
+      'revenue_fiscal_year': 2024,
+      'founded_year': 1994,
+      'company_summary': 'Consumer and cloud services.',
+      'source_urls': {'financials': 'https://www.sec.gov/'},
+      'data_as_of': '2025-02-07',
+    });
+
+    expect(profile.dataSource, 'catalog');
+    expect(profile.ticker, 'AMZN');
+    expect(profile.employeeCount, 1556000);
+    expect(profile.revenueFiscalYear, 2024);
+    expect(profile.sourceUrls['financials'], 'https://www.sec.gov/');
+  });
+
+  test('keeps unknown-domain profiles labeled unverified without sources', () {
+    final profile = CompanyProfile.fromJson({
+      'company_name': 'Example Inc.',
+      'domain': 'example.com',
+      'company_data_source': 'unverified_ai',
+      'company_data_note': 'Not live web research.',
+    });
+
+    expect(profile.dataSource, 'unverified_ai');
+    expect(profile.sourceUrls, isEmpty);
+    expect(profile.dataNote, 'Not live web research.');
+  });
+
+  test('normalizes company URLs to host names only', () {
+    expect(
+      LeadRepository.normalizeCompanyDomain(
+        'https://www.Amazon.com/about?ref=example',
+      ),
+      'amazon.com',
+    );
+    expect(LeadRepository.normalizeCompanyDomain('amazon'), isNull);
+    expect(LeadRepository.normalizeCompanyDomain('ftp://amazon.com'), isNull);
+  });
+
   test('maps persisted status values and preserves an unscored lead', () {
     final lead = Lead.fromJson(leadJson());
 

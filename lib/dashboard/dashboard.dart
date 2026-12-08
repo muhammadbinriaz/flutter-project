@@ -310,6 +310,23 @@ class _DashboardState extends State<Dashboard> {
           ],
         ),
         const SizedBox(height: 16),
+        if (_isAnalyzing)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Groq is comparing this company with your campaign...',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  SizedBox(height: 12),
+                  LinearProgressIndicator(),
+                ],
+              ),
+            ),
+          ),
         if (_isLoading)
           const Center(child: CircularProgressIndicator())
         else if (_loadError != null)
@@ -325,9 +342,15 @@ class _DashboardState extends State<Dashboard> {
           ..._visibleLeads.map(_leadCard),
         const SizedBox(height: 16),
         FilledButton.icon(
+          onPressed: _openResearchCompany,
+          icon: const Icon(Icons.travel_explore_rounded),
+          label: const Text('Research company website'),
+        ),
+        const SizedBox(height: 10),
+        FilledButton.icon(
           onPressed: _openAddLead,
           icon: const Icon(Icons.add),
-          label: const Text('Add sourced lead'),
+          label: const Text('Enter lead manually'),
         ),
       ],
     );
@@ -384,9 +407,9 @@ class _DashboardState extends State<Dashboard> {
         ),
         _actionRow(
           Icons.person_add_alt_1_outlined,
-          'Add a sourced lead',
-          'Save verified business details and their source',
-          _openAddLead,
+          'Research a company',
+          'Look up a supported profile or get an unverified AI estimate',
+          _openResearchCompany,
         ),
         OutlinedButton.icon(
           onPressed: widget.onLogout,
@@ -585,9 +608,9 @@ class _DashboardState extends State<Dashboard> {
 
   Widget _demoAction() {
     return FilledButton.icon(
-      onPressed: _openAddLead,
-      icon: const Icon(Icons.add),
-      label: const Text('Add a sourced lead'),
+      onPressed: _openResearchCompany,
+      icon: const Icon(Icons.travel_explore_rounded),
+      label: const Text('Research a company'),
     );
   }
 
@@ -854,6 +877,51 @@ class _DashboardState extends State<Dashboard> {
     }
   }
 
+  Future<void> _openResearchCompany() async {
+    final profile = await showDialog<CompanyProfile>(
+      context: context,
+      builder: (context) => CompanyResearchDialog(repository: _repository),
+    );
+    if (profile == null) return;
+
+    final campaign = _campaign;
+    if (campaign == null) {
+      _message('Your campaign is not ready yet. Retry loading the workspace.');
+      return;
+    }
+
+    try {
+      final leadId = await _repository.addCompanyProfile(
+        campaignId: campaign.id,
+        profile: profile,
+      );
+      await _refreshLeads();
+      if (!mounted) return;
+      setState(() => _tab = 1);
+      _message(
+        profile.dataSource == 'catalog'
+            ? 'Loaded ${profile.companyName} from the sourced company catalog.'
+            : 'Groq generated an unverified profile for ${profile.companyName}.',
+      );
+
+      if (campaign.productDescription.isNotEmpty &&
+          campaign.idealCustomerProfile.isNotEmpty) {
+        final savedLead = _leads.firstWhere((lead) => lead.id == leadId);
+        await _analyzeLead(savedLead);
+      } else {
+        _message(
+          'Company saved. Add your offer and ideal customer profile to generate a fit analysis.',
+        );
+      }
+    } on PostgrestException catch (error) {
+      _message(error.message);
+    } on AuthException catch (error) {
+      _message(error.message);
+    } on StateError catch (error) {
+      _message(error.message);
+    }
+  }
+
   Widget _leadInput(TextEditingController controller, String label) {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
@@ -1035,11 +1103,70 @@ class _DashboardState extends State<Dashboard> {
                 style: const TextStyle(color: AppColors.muted),
               ),
               const Divider(height: 28),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: lead.companyDataSource == 'catalog'
+                      ? AppColors.softBlue
+                      : const Color(0xFFFFF0E0),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  lead.companyDataSource == 'catalog'
+                      ? 'Sourced company catalog profile${lead.companyDataAsOf == null ? '' : ' · data as of ${lead.companyDataAsOf}'}'
+                      : lead.companyDataSource == 'unverified_ai'
+                      ? 'AI-generated estimate · not live web research · unverified'
+                      : 'Manually entered company information',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(height: 12),
+              _detailRow('Ticker', lead.ticker),
+              _detailRow('CIK', lead.cik),
               Text('Email: ${_displayValue(lead.email)}'),
               Text('Title: ${_displayValue(lead.title)}'),
               Text('Industry: ${_displayValue(lead.industry)}'),
+              _detailRow('Headquarters', lead.headquarters),
+              _detailRow('Chief executive', lead.chiefExecutive),
+              _detailRow(
+                'Employees',
+                lead.employeeCount == null
+                    ? 'Not available'
+                    : _formatCount(lead.employeeCount!),
+              ),
+              _detailRow('Revenue', _formatRevenue(lead)),
+              _detailRow(
+                'Founded',
+                lead.foundedYear?.toString() ?? 'Not available',
+              ),
               Text('Website: ${_displayValue(lead.website)}'),
               Text('Source: ${_displayValue(lead.sourceUrl)}'),
+              if (lead.companyDataNote.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  lead.companyDataNote,
+                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                ),
+              ],
+              if (lead.companySources.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                const Text(
+                  'Profile sources',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                for (final entry in lead.companySources.entries)
+                  SelectableText('${entry.key}: ${entry.value}'),
+              ],
+              if (lead.companySummary.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Company profile',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                Text(lead.companySummary),
+              ],
               const SizedBox(height: 16),
               DropdownButtonFormField<LeadStatus>(
                 initialValue: lead.status,
@@ -1068,7 +1195,7 @@ class _DashboardState extends State<Dashboard> {
               if (lead.aiSummary.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 const Text(
-                  'Company summary',
+                  'Groq campaign analysis',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 4),
@@ -1112,6 +1239,31 @@ class _DashboardState extends State<Dashboard> {
   }
 
   String _displayValue(String value) => value.isEmpty ? 'Not provided' : value;
+
+  String _sourceValue(String value) => value.isEmpty ? 'Not available' : value;
+
+  Widget _detailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Text('$label: ${_sourceValue(value)}'),
+    );
+  }
+
+  String _formatCount(int value) => value.toString().replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (match) => ',',
+  );
+
+  String _formatRevenue(Lead lead) {
+    final amount = lead.annualRevenue;
+    if (amount == null) return 'Not available';
+    return formatCompanyRevenue(
+      amount,
+      lead.revenueCurrency,
+      lead.revenueFiscalYear,
+      _formatCount,
+    );
+  }
 
   Future<void> _changeStatus(Lead lead, LeadStatus status) async {
     try {
@@ -1158,7 +1310,7 @@ class _DashboardState extends State<Dashboard> {
 
   Future<void> _export() async {
     final csv = [
-      'Contact,Company,Status,Fit score,Email,Title,Industry,Website,Source,AI rationale,AI summary,Outreach draft',
+      'Contact,Company,Status,Fit score,Email,Title,Industry,Headquarters,Chief executive,Employees,Annual revenue,Revenue currency,Revenue fiscal year,Founded year,Company summary,Website,Source,Data source,Data as of,Data note,Profile source URLs,AI rationale,AI summary,Outreach draft',
       ..._leads.map(
         (lead) => [
           lead.name,
@@ -1168,8 +1320,22 @@ class _DashboardState extends State<Dashboard> {
           lead.email,
           lead.title,
           lead.industry,
+          lead.headquarters,
+          lead.chiefExecutive,
+          lead.employeeCount?.toString() ?? '',
+          lead.annualRevenue?.toString() ?? '',
+          lead.revenueCurrency,
+          lead.revenueFiscalYear?.toString() ?? '',
+          lead.foundedYear?.toString() ?? '',
+          lead.companySummary,
           lead.website,
           lead.sourceUrl,
+          lead.companyDataSource,
+          lead.companyDataAsOf ?? '',
+          lead.companyDataNote,
+          lead.companySources.entries
+              .map((entry) => '${entry.key}: ${entry.value}')
+              .join('; '),
           lead.scoreRationale,
           lead.aiSummary,
           lead.coldEmail,
@@ -1191,4 +1357,213 @@ class _DashboardState extends State<Dashboard> {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
+}
+
+class CompanyResearchDialog extends StatefulWidget {
+  const CompanyResearchDialog({super.key, required this.repository});
+
+  final LeadRepository repository;
+
+  @override
+  State<CompanyResearchDialog> createState() => _CompanyResearchDialogState();
+}
+
+class _CompanyResearchDialogState extends State<CompanyResearchDialog> {
+  final _website = TextEditingController();
+  CompanyProfile? _profile;
+  bool _isResearching = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _website.dispose();
+    super.dispose();
+  }
+
+  Future<void> _research() async {
+    setState(() {
+      _isResearching = true;
+      _profile = null;
+      _error = null;
+    });
+    try {
+      final profile = await widget.repository.researchCompany(_website.text);
+      if (mounted) setState(() => _profile = profile);
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } on FunctionException catch (error) {
+      final details = error.details;
+      final message = details is Map && details['error'] is String
+          ? details['error'] as String
+          : error.toString();
+      if (mounted) setState(() => _error = message);
+    } on PostgrestException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } on AuthException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _isResearching = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = _profile;
+    return AlertDialog(
+      title: const Text('Research a company'),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Look up a supported public company. If it is not in the '
+                'catalog, Groq may generate an unverified estimate from model knowledge.',
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _website,
+                autofocus: true,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'Company website',
+                  hintText: 'amazon.com',
+                ),
+                onChanged: (_) {
+                  if (_profile != null) {
+                    setState(() {
+                      _profile = null;
+                      _error = null;
+                    });
+                  }
+                },
+                onSubmitted: (_) => _isResearching ? null : _research(),
+              ),
+              if (_isResearching) ...[
+                const SizedBox(height: 18),
+                const LinearProgressIndicator(),
+                const SizedBox(height: 8),
+                const Text(
+                  'Checking the company catalog, then requesting a Groq estimate if needed...',
+                  style: TextStyle(color: AppColors.muted, fontSize: 12),
+                ),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 14),
+                Text(_error!, style: const TextStyle(color: Colors.red)),
+              ],
+              if (profile != null) ...[
+                const SizedBox(height: 18),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: profile.dataSource == 'catalog'
+                        ? AppColors.softBlue
+                        : const Color(0xFFFFF0E0),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    profile.dataSource == 'catalog'
+                        ? 'Curated public-company profile · ${profile.dataAsOf ?? 'reporting date not set'}'
+                        : 'Groq-generated estimate · not live web research · unverified',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _profileField('Company', profile.companyName),
+                _profileField('Ticker', profile.ticker),
+                _profileField('Industry', profile.industry),
+                _profileField('Headquarters', profile.headquarters),
+                _profileField('CEO', profile.chiefExecutive),
+                _profileField(
+                  'Employees',
+                  profile.employeeCount == null
+                      ? ''
+                      : _formatCompanyCount(profile.employeeCount!),
+                ),
+                _profileField('Revenue', _formatCompanyRevenue(profile)),
+                _profileField('Founded', profile.foundedYear?.toString() ?? ''),
+                if (profile.companySummary.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(profile.companySummary),
+                ],
+                if (profile.dataNote.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    profile.dataNote,
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+                for (final entry in profile.sourceUrls.entries)
+                  SelectableText('${entry.key}: ${entry.value}'),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isResearching ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        if (profile == null)
+          FilledButton.icon(
+            onPressed: _isResearching ? null : _research,
+            icon: const Icon(Icons.travel_explore_rounded),
+            label: Text(_isResearching ? 'Researching...' : 'Research'),
+          )
+        else
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(context, profile),
+            icon: const Icon(Icons.add),
+            label: const Text('Add to leads'),
+          ),
+      ],
+    );
+  }
+
+  Widget _profileField(String label, String value) {
+    if (value.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Text('$label: $value'),
+    );
+  }
+
+  String _formatCompanyCount(int value) => value.toString().replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
+
+  String _formatCompanyRevenue(CompanyProfile profile) {
+    final amount = profile.annualRevenue;
+    if (amount == null) return '';
+    return formatCompanyRevenue(
+      amount,
+      profile.revenueCurrency,
+      profile.revenueFiscalYear,
+      _formatCompanyCount,
+    );
+  }
+}
+
+String formatCompanyRevenue(
+  double amount,
+  String currency,
+  int? fiscalYear,
+  String Function(int) formatCount,
+) {
+  final prefix = currency == 'USD' ? '\$' : '';
+  final value = amount >= 1000000000000
+      ? '$prefix${(amount / 1000000000000).toStringAsFixed(2)}T'
+      : amount >= 1000000000
+      ? '$prefix${(amount / 1000000000).toStringAsFixed(2)}B'
+      : '$prefix${formatCount(amount.round())}';
+  return '$value $currency${fiscalYear == null ? '' : ' · FY$fiscalYear'}';
 }

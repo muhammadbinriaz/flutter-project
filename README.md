@@ -1,10 +1,16 @@
 # Leads MVP
 
 A Flutter web lead-research workspace backed by Supabase. Users create a
-campaign, add business leads with a source URL, track their pipeline, and
-request a Groq-generated company summary, fit score, and outreach draft. AI
-results are suggestions for human review; the app does not send outreach or
-scrape websites.
+campaign, look up a US-listed company by website in a curated, source-linked
+catalog, and request a Groq-generated campaign-fit analysis and outreach draft.
+If a company is not in the catalog, Groq can return a best-effort profile from
+model knowledge; the app labels this data unverified and not live web research.
+The app does not scrape websites or send outreach.
+
+The starter catalog contains 30 US-listed companies. Its ranking data follows
+the 2025 Fortune 500 list (mostly fiscal year 2024); each profile includes
+company and SEC filing references. These are historical snapshots, not live
+company research.
 
 ## Supabase setup
 
@@ -15,18 +21,23 @@ scrape websites.
    [`supabase/migrations/20261208210000_initial_schema.sql`](supabase/migrations/20261208210000_initial_schema.sql).
    It creates the campaign, lead, and activity tables, plus owner-scoped Row
    Level Security policies.
-3. Copy the project URL and the browser-safe **publishable** key from the
+3. Run
+   [`supabase/migrations/20261209000000_company_research_catalog.sql`](supabase/migrations/20261209000000_company_research_catalog.sql)
+   after the initial schema migration. It adds company research fields and the
+   read-only company catalog.
+4. Copy the project URL and the browser-safe **publishable** key from the
    project's API settings. Do not use the `service_role` key in Flutter.
-4. Configure the `GROQ_API_KEY` and `GROQ_MODEL` Edge Function secrets in
+5. Configure the `GROQ_API_KEY` and `GROQ_MODEL` Edge Function secrets in
    **Project Settings → Edge Functions → Secrets**. Select a model currently
    available to your Groq account. Never put the Groq key in the Flutter app,
    source control, or chat.
-5. From the repository root, deploy the function with the Supabase CLI:
+6. From the repository root, deploy both functions with the Supabase CLI:
 
    ```powershell
-   supabase login
-   supabase link --project-ref YOUR_PROJECT_REF
-   supabase functions deploy analyze-lead
+   npx supabase login
+   npx supabase link --project-ref YOUR_PROJECT_REF
+   npx supabase functions deploy analyze-lead
+   npx supabase functions deploy research-company
    ```
 
    Supabase supplies the function's project URL and anon key automatically.
@@ -61,12 +72,16 @@ falling back to mock authentication or data.
    their display name from **Profile → Update display name**.
 2. Open **Profile → Campaign settings** and enter the offer and ideal customer
    profile.
-3. Add a company and enter its business details plus the public URL where the
-   details were verified.
-4. Open the lead and choose **Analyze with AI**.
-5. Review the saved summary, fit rationale, and outreach draft; update the lead
-   status when appropriate.
-6. Export the campaign's leads as CSV.
+3. In **Leads → Research company website**, enter a supported company domain
+   such as `amazon.com`. Review the profile, its reporting date, and source
+   links before adding it.
+4. For a domain outside the catalog, review the Groq-generated profile. It is
+   explicitly marked unverified and is based on model knowledge, not a live
+   website search.
+5. If campaign details are configured, the app requests a Groq fit analysis.
+   Review its rationale and outreach draft, then update the lead status.
+6. Export the campaign leads, profile fields, provenance, and AI analysis as
+   CSV (which can be opened in Excel).
 
 ## Verify
 
