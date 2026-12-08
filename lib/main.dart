@@ -47,7 +47,9 @@ class _AuthGate extends StatelessWidget {
       builder: (context, snapshot) {
         final session = snapshot.data?.session ?? auth.currentSession;
         if (session == null) return const AuthScreen();
+        final metadataName = session.user.userMetadata?['full_name'];
         return Dashboard(
+          displayName: metadataName is String ? metadataName.trim() : '',
           email: session.user.email ?? '',
           onLogout: auth.signOut,
         );

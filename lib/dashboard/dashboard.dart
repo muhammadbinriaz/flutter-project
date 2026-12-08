@@ -10,8 +10,14 @@ import '../repository/lead_repository.dart';
 import '../theme/theme.dart';
 
 class Dashboard extends StatefulWidget {
-  const Dashboard({super.key, required this.email, required this.onLogout});
+  const Dashboard({
+    super.key,
+    required this.displayName,
+    required this.email,
+    required this.onLogout,
+  });
 
+  final String displayName;
   final String email;
   final VoidCallback onLogout;
 
@@ -27,12 +33,14 @@ class _DashboardState extends State<Dashboard> {
   bool _isLoading = true;
   bool _isAnalyzing = false;
   String? _loadError;
+  late String _displayName;
   int _tab = 0;
   LeadStatus? _filter;
 
   @override
   void initState() {
     super.initState();
+    _displayName = widget.displayName;
     _repository = LeadRepository(Supabase.instance.client);
     _loadData();
   }
@@ -143,7 +151,7 @@ class _DashboardState extends State<Dashboard> {
       ),
       child: Row(
         children: [
-          _avatar('N'),
+          _avatar(_userInitials),
           const SizedBox(width: 12),
           const Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -195,10 +203,12 @@ class _DashboardState extends State<Dashboard> {
       'NOVEMBER',
       'DECEMBER',
     ];
-    final firstName = widget.email.split('@').first;
-    final greeting = firstName.isEmpty
+    final emailName = widget.email.split('@').first;
+    final greeting = _displayName.isNotEmpty
+        ? _displayName
+        : emailName.isEmpty
         ? 'there'
-        : '${firstName[0].toUpperCase()}${firstName.substring(1)}';
+        : '${emailName[0].toUpperCase()}${emailName.substring(1)}';
     return ListView(
       padding: const EdgeInsets.fromLTRB(25, 28, 25, 30),
       children: [
@@ -355,8 +365,17 @@ class _DashboardState extends State<Dashboard> {
         const SizedBox(height: 8),
         const Text('Workspace preferences and lead tools.'),
         const SizedBox(height: 22),
-        _infoCard('Signed in', [widget.email]),
+        _infoCard('Account', [
+          if (_displayName.isNotEmpty) _displayName,
+          widget.email,
+        ]),
         const SizedBox(height: 16),
+        _actionRow(
+          Icons.edit_outlined,
+          'Update display name',
+          'Change how your name appears in the workspace',
+          _updateDisplayName,
+        ),
         _actionRow(
           Icons.tune_rounded,
           'Campaign settings',
@@ -703,6 +722,17 @@ class _DashboardState extends State<Dashboard> {
     );
   }
 
+  String get _userInitials {
+    final source = _displayName.isEmpty
+        ? widget.email.split('@').first
+        : _displayName;
+    final parts = source.trim().split(RegExp(r'\s+'));
+    if (source.trim().isEmpty) return 'L';
+    return parts.length == 1
+        ? parts.first.substring(0, 1).toUpperCase()
+        : '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+
   BoxDecoration _cardDecoration() {
     return BoxDecoration(
       color: Colors.white,
@@ -919,6 +949,60 @@ class _DashboardState extends State<Dashboard> {
       if (mounted) setState(() => _campaign = updated);
       _message('Campaign settings saved');
     } on PostgrestException catch (error) {
+      _message(error.message);
+    }
+  }
+
+  Future<void> _updateDisplayName() async {
+    final controller = TextEditingController(text: _displayName);
+    final formKey = GlobalKey<FormState>();
+    String? newName;
+    try {
+      newName = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Update display name'),
+          content: Form(
+            key: formKey,
+            child: TextFormField(
+              controller: controller,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Full name'),
+              validator: (value) => value == null || value.trim().isEmpty
+                  ? 'Enter your name.'
+                  : null,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState?.validate() ?? false) {
+                  Navigator.pop(dialogContext, controller.text.trim());
+                }
+              },
+              child: const Text('Save name'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
+    final displayName = newName;
+    if (displayName == null) return;
+
+    try {
+      await Supabase.instance.client.auth.updateUser(
+        UserAttributes(data: {'full_name': displayName}),
+      );
+      if (mounted) setState(() => _displayName = displayName);
+      _message('Display name updated');
+    } on AuthException catch (error) {
       _message(error.message);
     }
   }

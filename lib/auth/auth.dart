@@ -11,6 +11,7 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
+  final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _showPassword = false;
@@ -21,6 +22,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   void dispose() {
+    _name.dispose();
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -29,9 +31,12 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _submit() async {
     final email = _email.text.trim();
     final password = _password.text;
-    if (email.isEmpty || password.isEmpty) {
+    final fullName = _name.text.trim();
+    if (email.isEmpty || password.isEmpty || (_isSignUp && fullName.isEmpty)) {
       setState(() {
-        _error = 'Enter your email and password.';
+        _error = _isSignUp
+            ? 'Enter your name, email, and password.'
+            : 'Enter your email and password.';
         _notice = null;
       });
       return;
@@ -46,7 +51,11 @@ class _AuthScreenState extends State<AuthScreen> {
     try {
       final auth = Supabase.instance.client.auth;
       if (_isSignUp) {
-        final response = await auth.signUp(email: email, password: password);
+        final response = await auth.signUp(
+          email: email,
+          password: password,
+          data: {'full_name': fullName},
+        );
         if (response.session == null && mounted) {
           setState(() {
             _notice = 'Account created. Check your email to confirm it, then sign in.';
@@ -83,6 +92,15 @@ class _AuthScreenState extends State<AuthScreen> {
                 const SizedBox(height: 8),
                 const Text('Sign in to manage your lead research workspace.'),
                 const SizedBox(height: 28),
+                if (_isSignUp) ...[
+                  TextField(
+                    controller: _name,
+                    textCapitalization: TextCapitalization.words,
+                    autofillHints: const [AutofillHints.name],
+                    decoration: const InputDecoration(labelText: 'Full name'),
+                  ),
+                  const SizedBox(height: 14),
+                ],
                 TextField(
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,

@@ -57,7 +57,8 @@ falling back to mock authentication or data.
 
 ## Demo workflow
 
-1. Create an account and sign in.
+1. Create an account with your full name and sign in. Existing users can change
+   their display name from **Profile → Update display name**.
 2. Open **Profile → Campaign settings** and enter the offer and ideal customer
    profile.
 3. Add a company and enter its business details plus the public URL where the
