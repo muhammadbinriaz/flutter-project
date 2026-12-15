@@ -1441,6 +1441,27 @@ class _CompanyResearchDialogState extends State<CompanyResearchDialog> {
                 },
                 onSubmitted: (_) => _isResearching ? null : _research(),
               ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final domain in const [
+                    'amazon.com',
+                    'microsoft.com',
+                    'apple.com',
+                  ])
+                    ActionChip(
+                      label: Text(domain),
+                      onPressed: _isResearching
+                          ? null
+                          : () => setState(() {
+                              _website.text = domain;
+                              _profile = null;
+                              _error = null;
+                            }),
+                    ),
+                ],
+              ),
               if (_isResearching) ...[
                 const SizedBox(height: 18),
                 const LinearProgressIndicator(),
